@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import AWS from 'aws-sdk';
+import { getImageMimeType } from '@/lib/mimeType';
 
 AWS.config.update({
   accessKeyId: process.env.AWS_ACCESS_KEY_ID,
@@ -23,9 +24,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       Bucket: process.env.AWS_BUCKET_NAME!,
       Key: key as string,
     };
+
+    // ファイル拡張子からMIMEタイプを自動検出
+    const mimeType = getImageMimeType(key as string);
+
     const data = s3.getObject(params).createReadStream();
 
-    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Content-Type', mimeType);
     res.setHeader('Content-Disposition', 'inline');
     data.pipe(res);
   } catch (error) {
