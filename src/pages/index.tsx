@@ -6,6 +6,8 @@ import { FaArrowLeft, FaArrowRight } from 'react-icons/fa';
 import Head from 'next/head';
 import Link from 'next/link';
 import { FaXTwitter } from 'react-icons/fa6';
+import type { ImageFile, S3Object } from '@/types/s3';
+import { filterImageFiles } from '@/types/s3';
 
 Modal.setAppElement('#__next');
 
@@ -24,12 +26,12 @@ const customStyles = {
 };
 
 const Home = () => {
-  const [files, setFiles] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(32);
-  const [modalIsOpen, setModalIsOpen] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<any>(null);
+  const [files, setFiles] = useState<ImageFile[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [itemsPerPage, setItemsPerPage] = useState<number>(32);
+  const [modalIsOpen, setModalIsOpen] = useState<boolean>(false);
+  const [selectedImage, setSelectedImage] = useState<ImageFile | null>(null);
 
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
@@ -45,7 +47,7 @@ const Home = () => {
   const nextPage = () => setCurrentPage((prev) => prev + 1);
   const prevPage = () => setCurrentPage((prev) => Math.max(prev - 1, 1));
 
-  const openModal = (file: any) => {
+  const openModal = (file: ImageFile) => {
     setSelectedImage(file);
     setModalIsOpen(true);
   };
@@ -55,17 +57,24 @@ const Home = () => {
     setSelectedImage(null);
   };
 
-  const imageUrl = (file: any) => `/api/p/${encodeURIComponent(file.Key)}`;
+  const imageUrl = (file: ImageFile): string => `/api/p/${encodeURIComponent(file.Key)}`;
 
-  const xUrl = (user: string, id: string) => `https://x.com/${user}/status/${id}`
+  const xUrl = (user: string, id: string): string => `https://x.com/${user}/status/${id}`;
 
-  const fetchFiles = async () => {
+  const fetchFiles = async (): Promise<void> => {
     try {
       const response = await fetch('/api/listFiles');
-      const data = await response.json();
+      const data: S3Object[] = await response.json();
+
       if (Array.isArray(data)) {
-        // Sort files by LastModified date in descending order
-        const sortedFiles = data.sort((a, b) => new Date(b.LastModified).getTime() - new Date(a.LastModified).getTime());
+        // S3オブジェクトから有効な画像ファイルのみをフィルタリング
+        const imageFiles = filterImageFiles(data);
+
+        // LastModified日時の降順でソート
+        const sortedFiles = imageFiles.sort((a, b) =>
+          new Date(b.LastModified).getTime() - new Date(a.LastModified).getTime()
+        );
+
         setFiles(sortedFiles);
       } else {
         console.error('Unexpected response format:', data);
@@ -93,14 +102,19 @@ const Home = () => {
     window.history.replaceState({}, '', url); // URLを更新
   }, [currentPage]);
 
-  const handleModalClick = (event: React.MouseEvent) => {
+  const handleModalClick = (event: React.MouseEvent<HTMLElement>): void => {
+    if (!selectedImage) return;
+
     const { clientX, currentTarget } = event;
     const { offsetWidth } = currentTarget as HTMLElement;
     const currentIndex = files.findIndex(file => file.Key === selectedImage.Key);
+
     if (clientX < offsetWidth / 2) {
+      // 左側クリック: 前の画像
       const prevIndex = Math.max(currentIndex - 1, 0);
       setSelectedImage(files[prevIndex]);
     } else {
+      // 右側クリック: 次の画像
       const nextIndex = Math.min(currentIndex + 1, files.length - 1);
       setSelectedImage(files[nextIndex]);
     }
@@ -137,17 +151,23 @@ const Home = () => {
         ) : (
           <SimpleGrid columns={[2, 3, 4]} gridGap="5px">
             {currentFiles.map((file, index) => (
-              <Box key={index} display="flex" justifyContent="center" alignItems="center" overflow="hidden" height="300px" onClick={() => openModal(file)}>
-                {file.Key && (
-                  <Image
-                    src={imageUrl(file)}
-                    alt={file.Key}
-                    width={300}
-                    height={300}
-                    style={{ objectFit: 'contain', width: '100%', height: '100%' }} // 変更点
-                    priority={true}
-                  />
-                )}
+              <Box
+                key={file.Key}
+                display="flex"
+                justifyContent="center"
+                alignItems="center"
+                overflow="hidden"
+                height="300px"
+                onClick={() => openModal(file)}
+              >
+                <Image
+                  src={imageUrl(file)}
+                  alt={file.Key}
+                  width={300}
+                  height={300}
+                  style={{ objectFit: 'contain', width: '100%', height: '100%' }}
+                  priority={true}
+                />
               </Box>
             ))}
           </SimpleGrid>
